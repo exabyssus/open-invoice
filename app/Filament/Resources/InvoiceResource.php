@@ -29,6 +29,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 class InvoiceResource extends Resource
 {
@@ -254,6 +255,12 @@ class InvoiceResource extends Resource
             ])
             ->bulkActions([
                 Actions\BulkActionGroup::make([
+                    Actions\BulkAction::make('markPaid')
+                        ->label(__('resources.invoice.mark_paid'))
+                        ->icon('heroicon-o-check-circle')
+                        ->requiresConfirmation()
+                        ->action(fn (Collection $records) => $records->each->update(['is_paid' => true]))
+                        ->deselectRecordsAfterCompletion(),
                     Actions\DeleteBulkAction::make(),
                     Actions\RestoreBulkAction::make(),
                 ]),

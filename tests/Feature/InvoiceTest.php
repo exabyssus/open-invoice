@@ -245,3 +245,20 @@ it('sends the invoice with an edited mail and then offers Resend', function () {
 
     $list->assertTableActionExists('send', fn ($action) => $action->getLabel() === __('pages.invoices.resend'), $invoice);
 });
+
+it('marks the selected invoices as paid in bulk', function () {
+    [$a, $b, $untouched] = Invoice::factory()->count(3)->create([
+        'company_id' => $this->company->id,
+        'client_id' => $this->client->id,
+        'created_by' => $this->user->id,
+        'template' => 'default',
+        'is_paid' => false,
+    ]);
+
+    Livewire::test(ListInvoices::class, ['tenant' => $this->company])
+        ->callTableBulkAction('markPaid', [$a, $b]);
+
+    expect($a->fresh()->is_paid)->toBeTrue()
+        ->and($b->fresh()->is_paid)->toBeTrue()
+        ->and($untouched->fresh()->is_paid)->toBeFalse();
+});
