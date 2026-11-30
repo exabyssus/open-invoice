@@ -59,6 +59,13 @@ To make due scheduled invoices by hand:
 php artisan invoices:run-schedules
 ```
 
+## MCP server
+
+`POST /mcp` (`routes/ai.php`, `app/Mcp`) lets an AI client create invoices. Tools: `list_clients`, `create_invoice`. Invoices are created unpaid and are not sent. The tool returns a link to the invoice in the panel.
+
+- Auth: Sanctum bearer token. It acts as that user, in the companies the user belongs to. Make one in the app container: `php artisan mcp:token user@example.com`. To revoke it, delete the row in `personal_access_tokens`.
+- Connect Claude Code: `claude mcp add --transport http rekini https://rekini.agw.lv/mcp --header "Authorization: Bearer <token>"`
+
 ## Tests
 
 Pest tests are in `tests/Feature` and `tests/Unit`. They use in-memory SQLite (`phpunit.xml`).
