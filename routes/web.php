@@ -3,6 +3,7 @@
 use App\Http\Controllers\AcceptInvitationController;
 use App\Http\Controllers\AcceptInvitationRegisterController;
 use App\Http\Controllers\ImpersonateController;
+use App\Http\Controllers\McpAuthController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -42,4 +43,8 @@ Route::post('/panel/invitation/{token}/register', [AcceptInvitationRegisterContr
 Route::middleware('auth')->group(function () {
     Route::get('/impersonate/{user}', [ImpersonateController::class, 'start'])->name('impersonate.start');
     Route::get('/impersonate-stop', [ImpersonateController::class, 'stop'])->name('impersonate.stop');
+
+    // browser side of the MCP client login (routes/ai.php)
+    Route::get('/mcp/authorize/{code}', [McpAuthController::class, 'show'])->name('mcp.authorize');
+    Route::post('/mcp/authorize/{code}', [McpAuthController::class, 'decide'])->middleware('throttle:10,1');
 });

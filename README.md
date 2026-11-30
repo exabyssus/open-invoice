@@ -63,7 +63,12 @@ php artisan invoices:run-schedules
 
 `POST /mcp` (`routes/ai.php`, `app/Mcp`) lets an AI client create invoices. Tools: `list_clients`, `create_invoice`. Invoices are created unpaid and are not sent. The tool returns a link to the invoice in the panel.
 
-- Auth: Sanctum bearer token. It acts as that user, in the companies the user belongs to. Make one in the app container: `php artisan mcp:token user@example.com`. To revoke it, delete the row in `personal_access_tokens`.
+- Auth: Sanctum bearer token that expires after 7 days. It acts as that user, in the companies the user belongs to. Expired tokens are pruned daily. To revoke one early, delete its row in `personal_access_tokens`.
+- Get a token in the browser (device-style flow, `McpAuthController`):
+  1. `curl -s -X POST https://rekini.agw.lv/mcp/auth` returns `verification_url`, `user_code` and `poll_url`. The request waits 10 minutes.
+  2. Open `verification_url`, log in, check that the page shows the same `user_code`, then approve.
+  3. `curl -s <poll_url>` returns `202` while pending, then `{"token": ..., "expires_at": ...}` once. After that it returns `404`. It returns `403` if you denied.
+- Or in the app container: `php artisan mcp:token user@example.com [--days=7]`.
 - Connect Claude Code: `claude mcp add --transport http rekini https://rekini.agw.lv/mcp --header "Authorization: Bearer <token>"`
 
 ## Tests

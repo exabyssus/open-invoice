@@ -13,7 +13,9 @@ Artisan::command('inspire', function () {
 Schedule::command('invoices:run-schedules')->dailyAt('06:00')->withoutOverlapping();
 
 // Bearer token for the MCP server at /mcp (routes/ai.php); acts as that user, in the companies they belong to
-Artisan::command('mcp:token {email} {--name=mcp}', function (string $email) {
+Artisan::command('mcp:token {email} {--name=mcp} {--days=7}', function (string $email) {
     $user = User::where('email', $email)->firstOrFail();
-    $this->line($user->createToken($this->option('name'))->plainTextToken);
-})->purpose('Create an MCP access token for a user');
+    $this->line($user->createToken($this->option('name'), ['*'], now()->addDays((int) $this->option('days')))->plainTextToken);
+})->purpose('Create an MCP access token for a user (expires after --days)');
+
+Schedule::command('sanctum:prune-expired --hours=24')->daily();
