@@ -8,6 +8,7 @@ use App\Filament\Pages\ListInvoices;
 use App\Filament\Pages\ViewInvoicePdf;
 use App\Models\Client;
 use App\Models\Invoice;
+use App\Models\InvoiceLine;
 use App\Models\Product;
 use BackedEnum;
 use App\Services\GenerateInvoiceNumber;
@@ -22,6 +23,7 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -85,6 +87,7 @@ class InvoiceResource extends Resource
                         return number_format(((int) $state) / 100, 2, ',', '');
                     })
                     ->mutateDehydratedStateUsing(fn($state) => (int)round((float)str_replace(',', '.', $state) * 100))
+                    ->live(onBlur: true)
                     ->default('0,00')
                     ->required(),
                 Toggle::make('is_advance')
@@ -107,7 +110,76 @@ class InvoiceResource extends Resource
                     ->visibleOn('edit'),
 
                 self::linesRepeater()->relationship(),
+                self::totalsSummary(),
             ]);
+    }
+
+    /** Live totals under the lines: net sum, VAT per rate, debt and the amount due, as on the PDF. */
+    public static function totalsSummary(): Group
+    {
+        $sums = function (Get $get): array {
+            $net = 0;
+            $vat = [];
+            foreach ($get('lines') ?? [] as $line) {
+                [$total, $lineVat] = self::lineAmounts($line['price'] ?? null, $line['quantity'] ?? null, $line['vat'] ?? null);
+                $net += $total;
+                $rate = self::vatRate($line['vat'] ?? null);
+                $vat[$rate] = ($vat[$rate] ?? 0) + $lineVat;
+            }
+            krsort($vat);
+
+            return [$net, $vat, self::cents($get('dept_amount'))];
+        };
+
+        return Group::make([
+            TextEntry::make('summary_net')
+                ->label(__('resources.invoice.net_total'))
+                ->state(fn (Get $get) => self::money($sums($get)[0])),
+            TextEntry::make('summary_vat')
+                ->label(__('resources.invoice_line.vat'))
+                ->visible(fn () => Filament::getTenant()->vat_number !== null)
+                ->listWithLineBreaks()
+                ->state(fn (Get $get) => collect($sums($get)[1])
+                    ->map(fn (int $amount, int $rate) => "{$rate}%: " . self::money($amount))
+                    ->values()
+                    ->all()),
+            TextEntry::make('summary_dept')
+                ->label(__('resources.invoice.dept_amount'))
+                ->visible(fn (Get $get) => $sums($get)[2] !== 0)
+                ->state(fn (Get $get) => self::money($sums($get)[2])),
+            TextEntry::make('summary_total')
+                ->label(__('resources.invoice.total_due'))
+                ->weight('bold')
+                ->state(function (Get $get) use ($sums) {
+                    [$net, $vat, $dept] = $sums($get);
+
+                    return self::money($net + array_sum($vat) + $dept);
+                }),
+        ])->columns(4)->columnSpanFull();
+    }
+
+    /** @return array{0: int, 1: int} line total and VAT in cents from the raw form state ("12,50" style numbers) */
+    private static function lineAmounts(mixed $price, mixed $quantity, mixed $vat): array
+    {
+        return InvoiceLine::amounts((float) str_replace(',', '.', (string) $quantity), self::cents($price), self::vatRate($vat));
+    }
+
+    private static function vatRate(mixed $vat): int
+    {
+        // the VAT select is hidden for companies without a VAT number, their lines carry no VAT
+        if (Filament::getTenant()->vat_number === null) return 0;
+
+        return (int) ($vat instanceof Vat ? $vat->value : $vat);
+    }
+
+    private static function cents(mixed $amount): int
+    {
+        return (int) round((float) str_replace(',', '.', (string) $amount) * 100);
+    }
+
+    private static function money(int $cents): string
+    {
+        return Money::defaultFormat(\Money\Money::EUR($cents));
     }
 
     /** The invoice lines; invoices store them in invoice_lines, schedules as json. */
@@ -152,6 +224,7 @@ class InvoiceResource extends Resource
                                     ->label(__('resources.invoice_line.price'))
                                     ->formatStateUsing(fn($state) => $state ? number_format($state / 100, 2, ',', '') : null)
                                     ->mutateDehydratedStateUsing(fn($state) => (int)round((float)str_replace(',', '.', $state) * 100))
+                                    ->live(onBlur: true)
                                     ->required(),
                                 Select::make('unit')
                                     ->label(__('resources.invoice_line.unit'))
@@ -161,14 +234,19 @@ class InvoiceResource extends Resource
                                     ->label(__('resources.invoice_line.quantity'))
                                     ->formatStateUsing(fn($state) => $state ? str_replace('.', ',', $state) : null)
                                     ->mutateDehydratedStateUsing(fn($state) => (float)str_replace(',', '.', $state))
+                                    ->live(onBlur: true)
                                     ->required(),
                                 Select::make('vat')
                                     ->label(__('resources.invoice_line.vat'))
                                     ->visible(fn() => Filament::getTenant()->vat_number !== null)
                                     ->required()
-                                    ->options(Vat::asOptions())->default(Vat::VAT_21),
+                                    ->options(Vat::asOptions())->default(Vat::VAT_21)
+                                    ->live(),
+                                TextEntry::make('line_total')
+                                    ->label(__('resources.invoice_line.total'))
+                                    ->state(fn (Get $get) => self::money(self::lineAmounts($get('price'), $get('quantity'), $get('vat'))[0])),
                             ];
-                        })->columns(Filament::getTenant()->vat_number ? 6 : 5)
+                        })->columns(Filament::getTenant()->vat_number ? 7 : 6)
                             ->columnSpanFull()
                     ])->columnSpanFull();
     }

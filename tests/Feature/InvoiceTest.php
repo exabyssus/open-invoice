@@ -262,3 +262,35 @@ it('marks the selected invoices as paid in bulk', function () {
         ->and($b->fresh()->is_paid)->toBeTrue()
         ->and($untouched->fresh()->is_paid)->toBeFalse();
 });
+
+it('shows live line totals, VAT per rate and the amount due while editing', function () {
+    $this->company->update(['vat_number' => 'LV40000000000']);
+    $eur = fn (int $cents) => \App\Support\Money::defaultFormat(\Money\Money::EUR($cents));
+
+    Livewire::test(CreateInvoice::class, ['tenant' => $this->company])
+        ->fillForm([
+            'dept_amount' => '10,50',
+            'lines' => [
+                ['title' => 'Service', 'price' => '25,50', 'unit' => 'HOUR', 'quantity' => '2,5', 'vat' => Vat::VAT_21->value],
+                ['title' => 'Book', 'price' => '100,00', 'unit' => 'HOUR', 'quantity' => '1', 'vat' => Vat::VAT_12->value],
+            ],
+        ])
+        ->assertSee($eur(6375))          // line 1: 2.5 x 25.50
+        ->assertSee($eur(10000))         // line 2
+        ->assertSee($eur(16375))         // without VAT
+        ->assertSee('21%: ' . $eur(1339)) // 63.75 x 21% rounded like the PDF
+        ->assertSee('12%: ' . $eur(1200))
+        ->assertSee($eur(19964));        // 163.75 + 25.39 VAT + 10.50 debt
+});
+
+it('leaves VAT out of the live total for a company without a VAT number', function () {
+    $eur = fn (int $cents) => \App\Support\Money::defaultFormat(\Money\Money::EUR($cents));
+
+    Livewire::test(CreateInvoice::class, ['tenant' => $this->company])
+        ->fillForm([
+            'dept_amount' => '0,00',
+            'lines' => [['title' => 'Service', 'price' => '25,50', 'unit' => 'HOUR', 'quantity' => '2']],
+        ])
+        ->assertSee($eur(5100))
+        ->assertDontSee('21%: ');
+});

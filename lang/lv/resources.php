@@ -46,6 +46,8 @@ return [
         'comment' => 'Komentārs',
         'is_paid' => 'Apmaksāts',
         'amount_total' => 'Summa kopā',
+        'net_total' => 'Summa bez PVN',
+        'total_due' => 'Kopā apmaksai',
         'mark_paid' => 'Atzīmēt kā apmaksātu',
         'mark_unpaid' => 'Atzīmēt kā neapmaksātu',
     ],
@@ -77,6 +79,7 @@ return [
         'vat' => 'PVN',
         'quantity' => 'Daudzums',
         'unit' => 'Vienība',
+        'total' => 'Summa',
     ],
     'product' => [
         'name' => 'Nosaukums',
