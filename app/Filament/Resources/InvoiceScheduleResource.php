@@ -72,6 +72,7 @@ class InvoiceScheduleResource extends Resource
                     ->label(__('resources.schedule.is_active'))
                     ->default(true),
                 InvoiceResource::linesRepeater()->minItems(1),
+                InvoiceResource::totalsSummary(),
             ]);
     }
 

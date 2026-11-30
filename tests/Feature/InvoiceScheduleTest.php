@@ -205,3 +205,14 @@ it('does not show the schedules of another company', function () {
 
     $this->get(InvoiceScheduleResource::getUrl('edit', ['tenant' => $this->company, 'record' => $theirs]))->assertNotFound();
 });
+
+it('shows the live totals on the schedule form', function () {
+    $this->company->update(['vat_number' => 'LV40000000000']);
+    $eur = fn (int $cents) => \App\Support\Money::defaultFormat(\Money\Money::EUR($cents));
+
+    Livewire::test(CreateInvoiceSchedule::class, ['tenant' => $this->company])
+        ->fillForm(['lines' => [['title' => 'Licence', 'price' => '120,00', 'unit' => 'YEAR', 'quantity' => '2', 'vat' => '21']]])
+        ->assertSee($eur(24000))
+        ->assertSee('21%: ' . $eur(5040))
+        ->assertSee($eur(29040));
+});
